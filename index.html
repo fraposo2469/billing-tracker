@@ -1,0 +1,2815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acme Post Production Billing Tracker</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --accent: #2575fc;
+      --accent-hover: #1a5fd0;
+      --done: #9ca3af;
+      --border: #e5e7eb;
+    }
+
+    /* Dark mode: same variables, darker values, so the whole app follows. */
+    html[data-theme="dark"] {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #60a5fa;
+      --accent-hover: #93c5fd;
+      --done: #64748b;
+      --border: #334155;
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    /* Form fields follow the theme (so they go dark in dark mode). */
+    input:not([type="checkbox"]):not([type="file"]),
+    select {
+      background: var(--card);
+      color: var(--text);
+    }
+
+    input::placeholder {
+      color: var(--muted);
+      opacity: 0.8;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      min-height: 100vh;
+    }
+
+    .layout {
+      display: flex;
+      align-items: flex-start;
+      min-height: 100vh;
+    }
+
+    /* ===== Invoice sidebar ===== */
+    .sidebar {
+      width: 260px;
+      flex-shrink: 0;
+      background: var(--card);
+      border-right: 1px solid var(--border);
+      min-height: 100vh;
+      padding: 1.25rem 0.75rem;
+      position: sticky;
+      top: 0;
+      max-height: 100vh;
+      overflow-y: auto;
+      box-sizing: border-box;
+    }
+
+    .sidebar h2 {
+      font-size: 1rem;
+      margin: 0;
+      padding: 0 0.35rem;
+      color: var(--text);
+    }
+
+    #invoiceSearch {
+      width: 100%;
+      padding: 0.5rem 0.65rem;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      box-sizing: border-box;
+      margin-bottom: 0.5rem;
+    }
+
+    #invoiceSearch:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    .sidebar #newInvoiceButton {
+      width: 100%;
+      margin-bottom: 0.75rem;
+    }
+
+    .tree-year > .tree-toggle,
+    .tree-month > .tree-toggle {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      width: 100%;
+      text-align: left;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.4rem 0.35rem;
+    }
+
+    .tree-year > .tree-toggle {
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    .tree-month > .tree-toggle {
+      font-weight: 600;
+      font-size: 0.88rem;
+      color: var(--muted);
+      padding-left: 1.1rem;
+    }
+
+    .tree-toggle:hover {
+      background: var(--bg);
+    }
+
+    .tree-arrow {
+      display: inline-block;
+      width: 0.8rem;
+      transition: transform 0.15s ease;
+      color: var(--muted);
+      font-size: 0.7rem;
+    }
+
+    .tree-node.collapsed > .tree-children {
+      display: none;
+    }
+
+    .tree-node.collapsed > .tree-toggle .tree-arrow {
+      transform: rotate(-90deg);
+    }
+
+    .invoice-item {
+      display: block;
+      width: 100%;
+      text-align: left;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.85rem;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.4rem 0.5rem 0.4rem 2rem;
+      line-height: 1.3;
+    }
+
+    .invoice-item:hover {
+      background: var(--bg);
+    }
+
+    .invoice-item.active {
+      background: rgba(37, 117, 252, 0.12);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .invoice-item .inv-client {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .invoice-item.active .inv-client {
+      color: var(--accent);
+    }
+
+    .sidebar-empty {
+      color: var(--muted);
+      font-size: 0.85rem;
+      padding: 0.5rem 0.35rem;
+    }
+
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.75rem;
+    }
+
+    .sidebar-toggle {
+      flex-shrink: 0;
+      width: 30px;
+      height: 30px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .sidebar-toggle:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Collapsed: shrink the sidebar to a slim rail with just the toggle. */
+    .sidebar.collapsed {
+      width: 52px;
+      padding: 1.25rem 0.5rem;
+    }
+
+    .sidebar.collapsed .sidebar-header {
+      justify-content: center;
+      margin-bottom: 0;
+    }
+
+    .sidebar.collapsed h2,
+    .sidebar.collapsed #newInvoiceButton,
+    .sidebar.collapsed #invoiceSearch,
+    .sidebar.collapsed #invoiceTree {
+      display: none;
+    }
+
+    /* With the sidebar tucked away, let the main area use a bit more width. */
+    .layout.sidebar-collapsed .app {
+      max-width: 860px;
+    }
+
+    .main {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      padding: 3rem 1rem;
+      min-width: 0;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 680px;
+    }
+
+    @media (max-width: 720px) {
+      .layout { flex-direction: column; }
+      .sidebar {
+        width: 100%;
+        min-height: auto;
+        max-height: 40vh;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .main { padding: 1.5rem 1rem; }
+      .sidebar-toggle { transform: rotate(90deg); }
+      .sidebar.collapsed {
+        width: 100%;
+        max-height: none;
+        padding: 0.6rem 0.75rem;
+      }
+      .sidebar.collapsed .sidebar-header { justify-content: space-between; }
+      .sidebar.collapsed h2 { display: block; }
+    }
+
+    header {
+      margin-bottom: 1.5rem;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      margin: 0 0 0.25rem;
+      cursor: text;
+      border-radius: 6px;
+    }
+
+    h1:hover {
+      background: var(--bg);
+    }
+
+    #titleEditInput {
+      font-size: 1.8rem;
+      font-weight: bold;
+      font-family: inherit;
+      width: 100%;
+      padding: 0.1rem 0.35rem;
+      margin: 0 0 0.25rem;
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      outline: none;
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    .subtitle {
+      color: var(--muted);
+      margin: 0;
+      font-size: 0.95rem;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      min-width: 0;
+    }
+
+    .logo-slot {
+      position: relative;
+      flex-shrink: 0;
+      width: 64px;
+      height: 64px;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      overflow: hidden;
+      background: var(--card);
+    }
+
+    .logo-slot:hover {
+      border-color: var(--accent);
+    }
+
+    .logo-slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .logo-placeholder {
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .logo-remove {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 18px;
+      height: 18px;
+      line-height: 1;
+      border: none;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.55);
+      color: white;
+      cursor: pointer;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .theme-toggle {
+      flex-shrink: 0;
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 1.1rem;
+      transition: border-color 0.15s ease;
+    }
+
+    .theme-toggle:hover {
+      border-color: var(--accent);
+    }
+
+    .input-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    #taskInput {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    #taskInput:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    #taskDate {
+      padding: 0.75rem 0.75rem;
+      font-size: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      color: var(--text);
+      background: var(--card);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    #taskDate:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    #addButton {
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: white;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    #addButton:hover {
+      background: var(--accent-hover);
+    }
+
+    #taskList {
+      display: block;
+    }
+
+    .date-group {
+      margin-bottom: 1.75rem;
+    }
+
+    .date-group-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.4rem;
+      border-bottom: 2px solid var(--border);
+    }
+
+    .date-group-header .date-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .date-group-header .date-right {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .date-group-header .date-count {
+      font-size: 0.82rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .date-group-header .remove-list {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.82rem;
+      cursor: pointer;
+      padding: 0.1rem 0.4rem;
+      border-radius: 6px;
+      white-space: nowrap;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .date-group-header .remove-list:hover {
+      color: #dc2626;
+      background: #fee2e2;
+    }
+
+    .date-group ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    li.task {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem 0.75rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      margin-bottom: 0.6rem;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    li.task input[type="checkbox"] {
+      width: 1.2rem;
+      height: 1.2rem;
+      cursor: pointer;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    li.task .drag-handle {
+      flex-shrink: 0;
+      cursor: grab;
+      color: var(--muted);
+      font-size: 1.1rem;
+      line-height: 1;
+      padding: 0 0.15rem;
+      user-select: none;
+      opacity: 0.5;
+      transition: opacity 0.15s ease, color 0.15s ease;
+    }
+
+    li.task .drag-handle:hover {
+      opacity: 1;
+      color: var(--accent);
+    }
+
+    li.task .drag-handle:active {
+      cursor: grabbing;
+    }
+
+    /* The row being dragged fades a bit. */
+    li.task.dragging {
+      opacity: 0.5;
+    }
+
+    /* The row you're about to drop onto gets a highlight line on top. */
+    li.task.drag-over {
+      box-shadow: 0 -3px 0 0 var(--accent);
+    }
+
+    li.task .content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      min-width: 0;
+    }
+
+    li.task .label {
+      font-size: 1rem;
+      word-break: break-word;
+    }
+
+    li.task .date-tag {
+      display: inline-flex;
+      align-items: center;
+      align-self: flex-start;
+      gap: 0.3rem;
+      font-size: 0.78rem;
+      color: var(--accent);
+      background: rgba(37, 117, 252, 0.1);
+      padding: 0.12rem 0.5rem;
+      border-radius: 999px;
+    }
+
+    li.task .assignee-tag {
+      display: inline-flex;
+      align-items: center;
+      align-self: flex-start;
+      gap: 0.3rem;
+      font-size: 0.78rem;
+      color: #7c3aed;
+      background: rgba(124, 58, 237, 0.1);
+      padding: 0.12rem 0.5rem;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    li.task .assignee-tag.unassigned {
+      color: var(--muted);
+      background: transparent;
+      border: 1px dashed var(--border);
+    }
+
+    li.task .assignee-tag:hover {
+      filter: brightness(0.95);
+    }
+
+    li.task .assignee-input {
+      align-self: flex-start;
+      font-size: 0.85rem;
+      font-family: inherit;
+      padding: 0.2rem 0.4rem;
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    #assigneeInput {
+      width: 11rem;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    #assigneeInput:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    li.task.done .label {
+      text-decoration: line-through;
+      color: var(--done);
+    }
+
+    /* When a task is checked off (set aside), dim its time and amount so it's
+       clear they're not counting toward the totals right now. */
+    li.task.done .time-display,
+    li.task.done .amount {
+      opacity: 0.4;
+      text-decoration: line-through;
+    }
+
+    li.task.done .date-tag {
+      color: var(--done);
+      background: rgba(156, 163, 175, 0.15);
+    }
+
+    li.task .time-display {
+      font-variant-numeric: tabular-nums;
+      font-size: 0.85rem;
+      color: var(--muted);
+      min-width: 4.5rem;
+      text-align: right;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    li.task .time-display.running {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    li.task .timer-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0.3rem 0.6rem;
+      border-radius: 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    li.task .timer-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    li.task .timer-btn.running {
+      background: #fee2e2;
+      border-color: #fca5a5;
+      color: #dc2626;
+    }
+
+    .date-total-time {
+      font-size: 0.82rem;
+      color: var(--accent);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    li.task .reset-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1.05rem;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0.15rem 0.35rem;
+      border-radius: 6px;
+      flex-shrink: 0;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    li.task .reset-btn:hover {
+      color: var(--accent);
+      background: rgba(37, 117, 252, 0.1);
+    }
+
+    li.task .edit {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0.15rem 0.35rem;
+      border-radius: 6px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    li.task .edit:hover {
+      color: var(--accent);
+      background: rgba(37, 117, 252, 0.1);
+    }
+
+    li.task .delete {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1.3rem;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 0.25rem;
+      border-radius: 6px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    li.task .delete:hover {
+      color: #dc2626;
+      background: #fee2e2;
+    }
+
+    li.task .edit-input {
+      flex: 1;
+      width: 100%;
+      font-size: 1rem;
+      font-family: inherit;
+      padding: 0.35rem 0.5rem;
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    .footer {
+      margin-top: 1rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 2rem 1rem;
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+    }
+
+    .share-btn {
+      flex: 1;
+      padding: 0.65rem 1rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .share-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(37, 117, 252, 0.06);
+    }
+
+    /* Small, low-key Export / Import buttons at the bottom of the page. */
+    .data-row {
+      display: flex;
+      justify-content: center;
+      gap: 0.5rem;
+      margin-top: 1.5rem;
+    }
+
+    .data-btn {
+      padding: 0.3rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+      font-family: inherit;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+
+    .data-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(37, 117, 252, 0.06);
+    }
+
+    #newInvoiceButton {
+      padding: 0.5rem 1rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: white;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease;
+    }
+
+    #newInvoiceButton:hover {
+      background: var(--accent-hover);
+    }
+
+    .invoice-actions-row {
+      margin-bottom: 1.25rem;
+    }
+
+    #deleteInvoiceButton {
+      padding: 0.4rem 0.75rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    #deleteInvoiceButton:hover {
+      color: #dc2626;
+      border-color: #fca5a5;
+      background: #fee2e2;
+    }
+
+    .invoice-details {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .invoice-details .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      flex: 1;
+      min-width: 8rem;
+    }
+
+    .invoice-details label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .invoice-details input {
+      padding: 0.5rem 0.65rem;
+      font-size: 0.95rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .invoice-details input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    .rate-row {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin-bottom: 1.25rem;
+      font-size: 0.95rem;
+      color: var(--text);
+    }
+
+    .rate-row label {
+      font-weight: 600;
+      margin-right: 0.25rem;
+    }
+
+    .rate-row .rate-prefix {
+      color: var(--muted);
+    }
+
+    .rate-row .rate-suffix {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    #rateInput {
+      width: 6rem;
+      padding: 0.5rem 0.6rem;
+      font-size: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    #rateInput:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    #incrementSelect {
+      padding: 0.5rem 0.6rem;
+      font-size: 0.95rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    #incrementSelect:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    .invoice-btn {
+      flex: 0 0 auto;
+      margin-left: auto;
+      padding: 0.5rem 1rem;
+    }
+
+    li.task .task-rate {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.15rem;
+      flex-shrink: 0;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    li.task .task-rate-input {
+      width: 5rem;
+      padding: 0.3rem 0.5rem;
+      font-size: 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      outline: none;
+      text-align: right;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    li.task .task-rate-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 117, 252, 0.15);
+    }
+
+    li.task .amount {
+      font-variant-numeric: tabular-nums;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #15803d;
+      min-width: 5.5rem;
+      text-align: right;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .date-total-amount {
+      font-size: 0.82rem;
+      color: #15803d;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .grand-total {
+      margin-top: 1.25rem;
+      padding-top: 1.25rem;
+      border-top: 2px solid var(--border);
+      text-align: right;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .grand-total .amount-value {
+      color: #15803d;
+    }
+  </style>
+</head>
+<body>
+ <div class="layout" id="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <h2>Invoices</h2>
+      <button id="sidebarToggle" class="sidebar-toggle" title="Hide invoice list" aria-expanded="true" aria-controls="invoiceTree">«</button>
+    </div>
+    <button id="newInvoiceButton" title="Start a new invoice for another client">+ New invoice</button>
+    <input type="text" id="invoiceSearch" placeholder="Search client or #..." autocomplete="off" />
+    <div id="invoiceTree"></div>
+  </aside>
+
+  <div class="main">
+  <div class="app">
+    <header>
+      <div class="header-top">
+        <div class="brand">
+          <div class="logo-slot" id="logoSlot" title="Click to upload your company logo">
+            <img id="logoImg" alt="Company logo" style="display:none" />
+            <span id="logoPlaceholder" class="logo-placeholder">+ Logo</span>
+            <button id="logoRemove" class="logo-remove" title="Remove logo" style="display:none">×</button>
+          </div>
+          <input type="file" id="logoFile" accept="image/*" style="display:none" />
+          <div class="brand-text">
+            <h1 id="appTitle" title="Click to edit the title">Acme Post Production Billing Tracker</h1>
+            <p class="subtitle">Track work by date, time each task, and bill at custom rates.</p>
+          </div>
+        </div>
+        <button id="themeToggle" class="theme-toggle" title="Switch between light and dark mode">🌙</button>
+      </div>
+    </header>
+
+    <div class="invoice-details">
+      <div class="field">
+        <label for="businessInput">Your business</label>
+        <input type="text" id="businessInput" placeholder="Acme Post Production" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="clientInput">Bill to (client)</label>
+        <input type="text" id="clientInput" placeholder="Client name" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="invoiceNumInput">Invoice #</label>
+        <input type="text" id="invoiceNumInput" placeholder="e.g. 1001" autocomplete="off" />
+      </div>
+    </div>
+
+    <div class="invoice-actions-row">
+      <button id="deleteInvoiceButton" title="Delete this invoice">🗑 Delete this invoice</button>
+    </div>
+
+    <div class="rate-row">
+      <label for="rateInput">Default rate</label>
+      <span class="rate-prefix">$</span>
+      <input
+        type="number"
+        id="rateInput"
+        min="0"
+        step="0.01"
+        placeholder="0.00"
+        inputmode="decimal"
+      />
+      <span class="rate-suffix">/ hour</span>
+    </div>
+
+    <div class="rate-row">
+      <label for="incrementSelect">Bill in</label>
+      <select id="incrementSelect">
+        <option value="0">Exact time</option>
+        <option value="6">6 minutes (0.1 hr)</option>
+        <option value="15">15 minutes (0.25 hr)</option>
+        <option value="30">30 minutes (0.5 hr)</option>
+        <option value="60">1 hour</option>
+      </select>
+      <span class="rate-suffix">increments &nbsp;(rounds each task up)</span>
+      <button id="invoiceButton" class="share-btn invoice-btn">🧾 Invoice</button>
+    </div>
+
+    <div class="input-row">
+      <input
+        type="text"
+        id="taskInput"
+        placeholder="Type a new work assignment..."
+        autocomplete="off"
+      />
+      <input
+        type="text"
+        id="assigneeInput"
+        placeholder="Assigned to (optional)"
+        autocomplete="off"
+      />
+      <input type="date" id="taskDate" title="Pick a date for this task" />
+      <button id="addButton">Add</button>
+    </div>
+
+    <div id="taskList"></div>
+
+    <div class="footer">
+      <span id="counter"></span>
+      <button id="clearDone" style="border:none;background:transparent;color:var(--accent);cursor:pointer;font-size:0.9rem;">Clear completed</button>
+    </div>
+
+    <div id="grandTotal" class="grand-total"></div>
+
+    <div class="data-row">
+      <button id="exportButton" class="data-btn" title="Save all invoices and settings to a backup file">⬇ Export backup</button>
+      <button id="importButton" class="data-btn" title="Load a backup file (full backup or single-invoice export)">⬆ Import backup</button>
+      <!-- Hidden file picker used by the Import button. -->
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none" />
+    </div>
+  </div>
+  </div>
+ </div>
+
+  <script>
+    const STORAGE_KEY = "visualTaskTracker.tasks";
+    const DATES_KEY = "visualTaskTracker.dates";
+    const RATE_KEY = "visualTaskTracker.rate";
+    const INCREMENT_KEY = "visualTaskTracker.increment";
+    const BUSINESS_KEY = "visualTaskTracker.business";
+    const CLIENT_KEY = "visualTaskTracker.client";
+    const INVOICENUM_KEY = "visualTaskTracker.invoiceNum";
+    // Multi-invoice storage: an array of invoice snapshots + which one is active.
+    const INVOICES_KEY = "visualTaskTracker.invoices";
+    const ACTIVE_INVOICE_KEY = "visualTaskTracker.activeInvoice";
+    // App-wide (not per-invoice) settings: title, theme, and logo image.
+    const TITLE_KEY = "visualTaskTracker.appTitle";
+    const THEME_KEY = "visualTaskTracker.theme";
+    const LOGO_KEY = "visualTaskTracker.logo";
+    const taskInput = document.getElementById("taskInput");
+    const assigneeInput = document.getElementById("assigneeInput");
+    const taskDate = document.getElementById("taskDate");
+    const addButton = document.getElementById("addButton");
+    const taskList = document.getElementById("taskList");
+    const counter = document.getElementById("counter");
+    const clearDoneButton = document.getElementById("clearDone");
+    const exportButton = document.getElementById("exportButton");
+    const importButton = document.getElementById("importButton");
+    const importFile = document.getElementById("importFile");
+    const rateInput = document.getElementById("rateInput");
+    const incrementSelect = document.getElementById("incrementSelect");
+    const invoiceButton = document.getElementById("invoiceButton");
+    const businessInput = document.getElementById("businessInput");
+    const clientInput = document.getElementById("clientInput");
+    const invoiceNumInput = document.getElementById("invoiceNumInput");
+    const invoiceTree = document.getElementById("invoiceTree");
+    const invoiceSearch = document.getElementById("invoiceSearch");
+    const newInvoiceButton = document.getElementById("newInvoiceButton");
+    const deleteInvoiceButton = document.getElementById("deleteInvoiceButton");
+    const grandTotalEl = document.getElementById("grandTotal");
+    const appTitle = document.getElementById("appTitle");
+    const themeToggle = document.getElementById("themeToggle");
+    const logoSlot = document.getElementById("logoSlot");
+    const logoImg = document.getElementById("logoImg");
+    const logoPlaceholder = document.getElementById("logoPlaceholder");
+    const logoRemove = document.getElementById("logoRemove");
+    const logoFile = document.getElementById("logoFile");
+
+    // Which year/month tree nodes are collapsed (keyed by "2026" / "2026-08").
+    // Persists across renders within a session so browsing feels stable.
+    const collapsedNodes = {};
+
+    // ===== Multi-invoice model =====
+    // Each invoice is a self-contained snapshot of everything for one client:
+    //   { id, tasks, dateLists, hourlyRate, billingIncrement,
+    //     businessName, clientName, invoiceNumber }
+    // `invoices` holds them all; `activeInvoiceId` is the one on screen.
+    // The rest of the app keeps using the plain variables below (tasks,
+    // dateLists, etc.); we just sync them to/from the active invoice snapshot.
+    let invoices = [];
+    let activeInvoiceId = null;
+
+    // These are the "live" variables the whole app reads/writes. They always
+    // mirror the active invoice.
+    let tasks = [];
+    let dateLists = [];
+    let hourlyRate = 0;
+    let billingIncrement = 0;
+    let businessName = "Acme Post Production";
+    let clientName = "";
+    let invoiceNumber = "";
+
+    // Build a fresh, empty invoice. New invoices inherit your business name,
+    // default rate, and rounding from the invoice you were just on (handy
+    // defaults), but start with no tasks and their own invoice number.
+    function makeInvoice(number, opts) {
+      opts = opts || {};
+      return {
+        id: "inv-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+        // When this invoice was created — used to file it under year/month.
+        createdAt: new Date().toISOString(),
+        tasks: [],
+        dateLists: [],
+        hourlyRate: typeof opts.hourlyRate === "number" ? opts.hourlyRate : 0,
+        billingIncrement: typeof opts.billingIncrement === "number" ? opts.billingIncrement : 0,
+        businessName: typeof opts.businessName === "string" ? opts.businessName : "Acme Post Production",
+        clientName: "",
+        invoiceNumber: String(number)
+      };
+    }
+
+    // Copy the live variables INTO the active invoice snapshot, then persist.
+    function persistActiveInvoice() {
+      const inv = invoices.find(function (i) { return i.id === activeInvoiceId; });
+      if (!inv) return;
+      inv.tasks = tasks;
+      inv.dateLists = dateLists;
+      inv.hourlyRate = hourlyRate;
+      inv.billingIncrement = billingIncrement;
+      inv.businessName = businessName;
+      inv.clientName = clientName;
+      inv.invoiceNumber = invoiceNumber;
+      localStorage.setItem(INVOICES_KEY, JSON.stringify(invoices));
+      localStorage.setItem(ACTIVE_INVOICE_KEY, activeInvoiceId);
+    }
+
+    // Load an invoice snapshot INTO the live variables.
+    function loadInvoiceIntoState(inv) {
+      tasks = Array.isArray(inv.tasks) ? inv.tasks : [];
+      dateLists = Array.isArray(inv.dateLists) ? inv.dateLists : [];
+      hourlyRate = typeof inv.hourlyRate === "number" ? inv.hourlyRate : 0;
+      billingIncrement = typeof inv.billingIncrement === "number" ? inv.billingIncrement : 0;
+      businessName = typeof inv.businessName === "string" ? inv.businessName : "Acme Post Production";
+      clientName = typeof inv.clientName === "string" ? inv.clientName : "";
+      invoiceNumber = typeof inv.invoiceNumber === "string" ? inv.invoiceNumber : "";
+    }
+
+    // The next invoice number = one higher than the highest numeric invoice we
+    // have. Falls back to 1001 if none are numbers.
+    function nextInvoiceNumber() {
+      let max = 1000;
+      invoices.forEach(function (i) {
+        const n = parseInt(i.invoiceNumber, 10);
+        if (!isNaN(n) && n > max) max = n;
+      });
+      return max + 1;
+    }
+
+    // First-run setup: either load the saved invoices, or migrate the old
+    // single-invoice data (from the original storage keys) into invoice #1.
+    function initInvoices() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(INVOICES_KEY)); } catch (e) { saved = null; }
+
+      if (Array.isArray(saved) && saved.length > 0) {
+        invoices = saved;
+        // Older invoices may not have a createdAt yet — stamp them so they
+        // file correctly in the year/month sidebar.
+        let stamped = false;
+        invoices.forEach(function (inv) {
+          if (!inv.createdAt) { inv.createdAt = new Date().toISOString(); stamped = true; }
+        });
+        if (stamped) localStorage.setItem(INVOICES_KEY, JSON.stringify(invoices));
+
+        activeInvoiceId = localStorage.getItem(ACTIVE_INVOICE_KEY);
+        // If the saved active id is missing/stale, fall back to the first.
+        if (!invoices.some(function (i) { return i.id === activeInvoiceId; })) {
+          activeInvoiceId = invoices[0].id;
+        }
+      } else {
+        // Migrate the original single invoice (or create a blank 1001).
+        let oldTasks = [];
+        let oldDates = [];
+        try { oldTasks = JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; } catch (e) {}
+        try { oldDates = JSON.parse(localStorage.getItem(DATES_KEY)) || []; } catch (e) {}
+        const oldRate = parseFloat(localStorage.getItem(RATE_KEY));
+        const oldInc = parseInt(localStorage.getItem(INCREMENT_KEY), 10);
+        let oldBiz = localStorage.getItem(BUSINESS_KEY);
+        if (oldBiz === null) oldBiz = "Acme Post Production";
+        const oldClient = localStorage.getItem(CLIENT_KEY) || "";
+        const oldNum = localStorage.getItem(INVOICENUM_KEY) || "1001";
+
+        const migrated = makeInvoice(oldNum, {});
+        migrated.tasks = oldTasks;
+        migrated.dateLists = oldDates;
+        migrated.hourlyRate = isNaN(oldRate) ? 0 : oldRate;
+        migrated.billingIncrement = isNaN(oldInc) || oldInc < 0 ? 0 : oldInc;
+        migrated.businessName = oldBiz;
+        migrated.clientName = oldClient;
+        migrated.invoiceNumber = String(oldNum);
+
+        invoices = [migrated];
+        activeInvoiceId = migrated.id;
+        localStorage.setItem(INVOICES_KEY, JSON.stringify(invoices));
+        localStorage.setItem(ACTIVE_INVOICE_KEY, activeInvoiceId);
+      }
+
+      const active = invoices.find(function (i) { return i.id === activeInvoiceId; });
+      loadInvoiceIntoState(active);
+    }
+
+    initInvoices();
+
+    // These save* helpers keep their old names (the app calls them everywhere),
+    // but now they persist into the active invoice snapshot.
+    function saveTasks() { persistActiveInvoice(); }
+    function saveDateLists() { persistActiveInvoice(); }
+    function saveRate() { persistActiveInvoice(); }
+    function saveIncrement() { persistActiveInvoice(); }
+
+    // The time we actually bill for: exact time, or rounded UP to the next
+    // increment (e.g. 15 min). Zero tracked time bills zero, never a full block.
+    function billableMs(ms) {
+      if (billingIncrement <= 0 || ms <= 0) return ms;
+      const blockMs = billingIncrement * 60 * 1000;
+      return Math.ceil(ms / blockMs) * blockMs;
+    }
+
+    // A task's own rate, falling back to the default for older tasks
+    // that were created before per-task rates existed.
+    function rateFor(task) {
+      if (typeof task.rate === "number" && task.rate >= 0) {
+        return task.rate;
+      }
+      return hourlyRate;
+    }
+
+    // Turns tracked milliseconds into a dollar amount at a given rate.
+    function amountFor(ms, rate) {
+      return (ms / 3600000) * rate;
+    }
+
+    // The dollar amount for a single task, using its rounded time and own rate.
+    function taskAmount(task) {
+      return amountFor(billableMs(taskTotalMs(task)), rateFor(task));
+    }
+
+    // "Counted" versions: a CHECKED-OFF (done) task is set aside as a preview,
+    // so it contributes 0 to the running totals until you uncheck it again.
+    // The task and its tracked time are untouched — this only affects totals.
+    function countedMs(task) {
+      return task.done ? 0 : taskTotalMs(task);
+    }
+
+    function countedAmount(task) {
+      return task.done ? 0 : taskAmount(task);
+    }
+
+    // Formats a number as US currency, e.g. 1234.5 -> "$1,234.50".
+    function formatMoney(amount) {
+      return amount.toLocaleString(undefined, {
+        style: "currency",
+        currency: "USD"
+      });
+    }
+
+    // Returns today's date as "YYYY-MM-DD" in the user's local time.
+    function todayString() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, "0");
+      const day = String(now.getDate()).padStart(2, "0");
+      return year + "-" + month + "-" + day;
+    }
+
+    // Turns "2026-09-20" into a friendly "Sep 20, 2026".
+    function formatDate(dateStr) {
+      if (!dateStr) return "";
+      const parts = dateStr.split("-");
+      if (parts.length !== 3) return dateStr;
+      const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      return d.toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric"
+      });
+    }
+
+    // Start the date picker on today so every task is dated by default.
+    taskDate.value = todayString();
+
+    // (Task/date loading and saving is handled by the invoice functions above.)
+
+    // Adds a date section if it doesn't already exist.
+    function addDateList(date) {
+      if (!date) return;
+      if (dateLists.indexOf(date) === -1) {
+        dateLists.push(date);
+        saveDateLists();
+      }
+    }
+
+    // Removes a date section and any tasks under it.
+    function removeDateList(date) {
+      const hasTasks = tasks.some(function (t) { return t.date === date; });
+      if (hasTasks) {
+        const ok = window.confirm(
+          "Remove the list for " + formatDate(date) + " and all its tasks?"
+        );
+        if (!ok) return;
+      }
+      dateLists = dateLists.filter(function (d) { return d !== date; });
+      tasks = tasks.filter(function (t) { return t.date !== date; });
+      saveDateLists();
+      saveTasks();
+      render();
+    }
+
+    function addTask(text) {
+      const trimmed = text.trim();
+      if (trimmed === "") return;
+      // Use the picked date, or fall back to today if it was cleared.
+      const date = taskDate.value || todayString();
+      // New tasks start at the default rate, but each can be changed later.
+      tasks.push({
+        id: Date.now(),
+        text: trimmed,
+        done: false,
+        date: date,
+        rate: hourlyRate,
+        assignee: assigneeInput.value.trim()
+      });
+      addDateList(date);
+      saveTasks();
+      render();
+    }
+
+    function toggleTask(id) {
+      const task = tasks.find(function (t) { return t.id === id; });
+      if (task) {
+        task.done = !task.done;
+        saveTasks();
+        render();
+      }
+    }
+
+    function deleteTask(id) {
+      tasks = tasks.filter(function (t) { return t.id !== id; });
+      saveTasks();
+      render();
+    }
+
+    // Saves edited text for a task. Empty text is ignored so a task
+    // can't accidentally be blanked out.
+    function editTask(id, newText) {
+      const trimmed = newText.trim();
+      if (trimmed === "") return false;
+      const task = tasks.find(function (t) { return t.id === id; });
+      if (task) {
+        task.text = trimmed;
+        saveTasks();
+      }
+      return true;
+    }
+
+    // Sets who a task is assigned to (blank clears it).
+    function setAssignee(id, name) {
+      const task = tasks.find(function (t) { return t.id === id; });
+      if (task) {
+        task.assignee = (name || "").trim();
+        saveTasks();
+      }
+    }
+
+    function clearCompleted() {
+      tasks = tasks.filter(function (t) { return !t.done; });
+      saveTasks();
+      render();
+    }
+
+    // Reorder: move the dragged task so it sits just before the target task.
+    // Both must be in the same date group (we only reorder within a date).
+    function reorderTask(draggedId, targetId) {
+      if (draggedId === targetId) return;
+      const dragged = tasks.find(function (t) { return t.id === draggedId; });
+      const target = tasks.find(function (t) { return t.id === targetId; });
+      if (!dragged || !target) return;
+      // Only allow reordering within the same date section.
+      if ((dragged.date || "") !== (target.date || "")) return;
+
+      // Remove the dragged task, then insert it right before the target.
+      tasks = tasks.filter(function (t) { return t.id !== draggedId; });
+      const targetIndex = tasks.findIndex(function (t) { return t.id === targetId; });
+      tasks.splice(targetIndex, 0, dragged);
+      saveTasks();
+      render();
+    }
+
+    // Sets a single task's hourly rate.
+    function setTaskRate(id, rate) {
+      const task = tasks.find(function (t) { return t.id === id; });
+      if (task) {
+        task.rate = isNaN(rate) || rate < 0 ? 0 : rate;
+        saveTasks();
+      }
+    }
+
+    // ---- Time tracking for billing ----
+    // Each task can have:
+    //   elapsed      total tracked milliseconds (saved)
+    //   runningSince timestamp (ms) when the current run started, or null when stopped
+    // We keep one interval running to update the on-screen clock of the active task.
+    let tickInterval = null;
+
+    // Total tracked time for a task, including the currently-running stretch.
+    function taskTotalMs(task) {
+      let ms = task.elapsed || 0;
+      if (task.runningSince) {
+        ms += Date.now() - task.runningSince;
+      }
+      return ms;
+    }
+
+    // Formats milliseconds as "1h 23m 45s" (drops the hours when zero).
+    function formatDuration(ms) {
+      const totalSeconds = Math.floor(ms / 1000);
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      if (hours > 0) {
+        return hours + "h " + minutes + "m " + seconds + "s";
+      }
+      return minutes + "m " + seconds + "s";
+    }
+
+    function startTimer(id) {
+      // Multiple timers may run at once (a team can work in parallel).
+      // Starting one does NOT stop the others.
+      const task = tasks.find(function (t) { return t.id === id; });
+      if (task && !task.runningSince) {
+        task.runningSince = Date.now();
+      }
+      saveTasks();
+      render();
+    }
+
+    function stopTimer(id) {
+      const task = tasks.find(function (t) { return t.id === id; });
+      if (task && task.runningSince) {
+        task.elapsed = (task.elapsed || 0) + (Date.now() - task.runningSince);
+        task.runningSince = null;
+        saveTasks();
+        render();
+      }
+    }
+
+    // Resets a task's tracked time back to zero (e.g. a timer started by
+    // accident). Asks first, since this erases billable time and can't be undone.
+    function resetTimer(id) {
+      const task = tasks.find(function (t) { return t.id === id; });
+      if (!task) return;
+      // Nothing to reset if there's no time and it isn't running.
+      if (!task.runningSince && !(task.elapsed > 0)) return;
+      const ok = window.confirm("Reset the tracked time for this task back to zero?");
+      if (!ok) return;
+      task.runningSince = null;
+      task.elapsed = 0;
+      saveTasks();
+      render();
+    }
+
+    // Keeps the on-screen clock of the running task ticking each second,
+    // without re-rendering the whole list.
+    function ensureTicking() {
+      const anyRunning = tasks.some(function (t) { return t.runningSince; });
+
+      if (anyRunning && !tickInterval) {
+        tickInterval = setInterval(updateRunningDisplays, 1000);
+      } else if (!anyRunning && tickInterval) {
+        clearInterval(tickInterval);
+        tickInterval = null;
+      }
+    }
+
+    // Updates the time text, rounded dollar amount, daily totals, and grand total
+    // for running tasks each second, without re-rendering the whole list.
+    function updateRunningDisplays() {
+      tasks.forEach(function (t) {
+        if (t.runningSince) {
+          const ms = taskTotalMs(t);
+          const timeEl = document.querySelector('.time-display[data-id="' + t.id + '"]');
+          if (timeEl) {
+            timeEl.textContent = formatDuration(ms);
+          }
+          const amountEl = document.querySelector('.amount[data-id="' + t.id + '"]');
+          if (amountEl && rateFor(t) > 0) {
+            amountEl.textContent = formatMoney(taskAmount(t));
+          }
+        }
+      });
+      refreshTotals();
+    }
+
+    // Tracks which task is currently being dragged.
+    let draggedTaskId = null;
+
+    // Builds one task row (the checkbox, text, and delete button).
+    function buildTaskItem(task) {
+      const li = document.createElement("li");
+      li.className = "task" + (task.done ? " done" : "");
+      li.setAttribute("data-id", task.id);
+
+      // --- Drag-and-drop reordering (within the same date section) ---
+      // A dedicated grip handle is the draggable part, so dragging never
+      // interferes with the checkbox, text editing, rate box, or buttons.
+      const dragHandle = document.createElement("span");
+      dragHandle.className = "drag-handle";
+      dragHandle.textContent = "⠿";
+      dragHandle.title = "Drag to reorder";
+      dragHandle.setAttribute("draggable", "true");
+
+      dragHandle.addEventListener("dragstart", function (e) {
+        draggedTaskId = task.id;
+        li.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+        // Some browsers need data set for the drag to start.
+        try { e.dataTransfer.setData("text/plain", String(task.id)); } catch (err) {}
+      });
+      dragHandle.addEventListener("dragend", function () {
+        draggedTaskId = null;
+        li.classList.remove("dragging");
+        const marks = taskList.querySelectorAll(".drag-over");
+        marks.forEach(function (m) { m.classList.remove("drag-over"); });
+      });
+
+      // The whole row is a drop target (so you can drop onto any task).
+      li.addEventListener("dragover", function (e) {
+        if (draggedTaskId === null || draggedTaskId === task.id) return;
+        const dragged = tasks.find(function (t) { return t.id === draggedTaskId; });
+        if (!dragged || (dragged.date || "") !== (task.date || "")) return;
+        e.preventDefault();               // allow the drop
+        li.classList.add("drag-over");
+      });
+      li.addEventListener("dragleave", function () {
+        li.classList.remove("drag-over");
+      });
+      li.addEventListener("drop", function (e) {
+        e.preventDefault();
+        li.classList.remove("drag-over");
+        if (draggedTaskId !== null) {
+          reorderTask(draggedTaskId, task.id);
+        }
+      });
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = task.done;
+      checkbox.addEventListener("change", function () {
+        toggleTask(task.id);
+      });
+
+      const content = document.createElement("div");
+      content.className = "content";
+
+      const label = document.createElement("span");
+      label.className = "label";
+      label.textContent = task.text;
+      label.title = "Double-click to edit";
+      content.appendChild(label);
+
+      // Assignee tag (who's doing this task). Only shows if one is set.
+      const assigneeTag = document.createElement("span");
+      assigneeTag.className = "assignee-tag";
+      assigneeTag.setAttribute("data-id", task.id);
+      if (task.assignee) {
+        assigneeTag.textContent = "👤 " + task.assignee;
+      } else {
+        assigneeTag.textContent = "+ assign";
+        assigneeTag.classList.add("unassigned");
+      }
+      assigneeTag.title = "Click to set who's assigned";
+      content.appendChild(assigneeTag);
+
+      // Click the assignee tag to edit it inline.
+      assigneeTag.addEventListener("click", function () {
+        if (content.querySelector(".assignee-input")) return;
+        const ai = document.createElement("input");
+        ai.type = "text";
+        ai.className = "assignee-input";
+        ai.value = task.assignee || "";
+        ai.placeholder = "Assigned to";
+        let doneEditing = false;
+        function commitAssignee() {
+          if (doneEditing) return;
+          doneEditing = true;
+          setAssignee(task.id, ai.value);
+          render();
+        }
+        ai.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") { commitAssignee(); }
+          else if (e.key === "Escape") { doneEditing = true; render(); }
+        });
+        ai.addEventListener("blur", commitAssignee);
+        content.replaceChild(ai, assigneeTag);
+        ai.focus();
+        ai.select();
+      });
+
+      // Turns the task text into an input box so it can be edited in place.
+      function startEditing() {
+        if (content.querySelector(".edit-input")) return; // already editing
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "edit-input";
+        input.value = task.text;
+
+        let finished = false;
+
+        function commit() {
+          if (finished) return;
+          finished = true;
+          editTask(task.id, input.value);
+          render();
+        }
+
+        function cancel() {
+          if (finished) return;
+          finished = true;
+          render();
+        }
+
+        input.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") {
+            commit();
+          } else if (e.key === "Escape") {
+            cancel();
+          }
+        });
+        // Save when the user clicks away from the box.
+        input.addEventListener("blur", commit);
+
+        content.replaceChild(input, label);
+        input.focus();
+        input.select();
+      }
+
+      label.addEventListener("dblclick", startEditing);
+
+      // --- Timer: live time display + Start/Stop button ---
+      const isRunning = !!task.runningSince;
+
+      const timeDisplay = document.createElement("span");
+      timeDisplay.className = "time-display" + (isRunning ? " running" : "");
+      timeDisplay.setAttribute("data-id", task.id);
+      timeDisplay.textContent = formatDuration(taskTotalMs(task));
+      timeDisplay.title = "Time tracked for this task";
+
+      // Per-task rate box, so each service can bill at its own rate.
+      const rateWrap = document.createElement("span");
+      rateWrap.className = "task-rate";
+      rateWrap.title = "Hourly rate for this task";
+
+      const rateSign = document.createElement("span");
+      rateSign.className = "task-rate-sign";
+      rateSign.textContent = "$";
+
+      const rateBox = document.createElement("input");
+      rateBox.type = "number";
+      rateBox.min = "0";
+      rateBox.step = "0.01";
+      rateBox.className = "task-rate-input";
+      rateBox.placeholder = "0";
+      const currentRate = rateFor(task);
+      rateBox.value = currentRate > 0 ? currentRate : "";
+      rateBox.addEventListener("input", function () {
+        const value = parseFloat(rateBox.value);
+        setTaskRate(task.id, value);
+        // Update this task's amount live...
+        amount.textContent = rateFor(task) > 0 ? formatMoney(taskAmount(task)) : "";
+        // ...and refresh the day totals and grand total to match.
+        refreshTotals();
+      });
+
+      const rateUnit = document.createElement("span");
+      rateUnit.className = "task-rate-unit";
+      rateUnit.textContent = "/hr";
+
+      rateWrap.appendChild(rateSign);
+      rateWrap.appendChild(rateBox);
+      rateWrap.appendChild(rateUnit);
+
+      // Dollar amount for this task (only shown when its rate is set).
+      const amount = document.createElement("span");
+      amount.className = "amount";
+      amount.setAttribute("data-id", task.id);
+      amount.textContent = rateFor(task) > 0 ? formatMoney(taskAmount(task)) : "";
+      amount.title = "Billable amount for this task";
+
+      const timerBtn = document.createElement("button");
+      timerBtn.className = "timer-btn" + (isRunning ? " running" : "");
+      timerBtn.textContent = isRunning ? "⏸ Stop" : "▶ Start";
+      timerBtn.title = isRunning ? "Stop the timer" : "Start the timer";
+      timerBtn.addEventListener("click", function () {
+        if (task.runningSince) {
+          stopTimer(task.id);
+        } else {
+          startTimer(task.id);
+        }
+      });
+
+      const resetBtn = document.createElement("button");
+      resetBtn.className = "reset-btn";
+      resetBtn.textContent = "↺";
+      resetBtn.title = "Reset this task's time to zero";
+      resetBtn.addEventListener("click", function () {
+        resetTimer(task.id);
+      });
+
+      const edit = document.createElement("button");
+      edit.className = "edit";
+      edit.textContent = "✎";
+      edit.title = "Edit task";
+      edit.addEventListener("click", startEditing);
+
+      const del = document.createElement("button");
+      del.className = "delete";
+      del.textContent = "×";
+      del.title = "Delete task";
+      del.addEventListener("click", function () {
+        deleteTask(task.id);
+      });
+
+      li.appendChild(dragHandle);
+      li.appendChild(checkbox);
+      li.appendChild(content);
+      li.appendChild(timeDisplay);
+      li.appendChild(rateWrap);
+      li.appendChild(amount);
+      li.appendChild(timerBtn);
+      li.appendChild(resetBtn);
+      li.appendChild(edit);
+      li.appendChild(del);
+      return li;
+    }
+
+    // Groups tasks by their date and returns the date keys in order.
+    // Tasks without a date are collected under the "" (No date) key, shown last.
+    function groupTasksByDate() {
+      const groups = {};
+
+      // Seed groups with any date sections the user created, so empty
+      // date lists still show up.
+      dateLists.forEach(function (date) {
+        if (!groups[date]) groups[date] = [];
+      });
+
+      tasks.forEach(function (task) {
+        const key = task.date || "";
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(task);
+      });
+
+      const keys = Object.keys(groups).sort(function (a, b) {
+        if (a === "") return 1;   // "No date" always sinks to the bottom
+        if (b === "") return -1;
+        return a < b ? -1 : (a > b ? 1 : 0);  // "YYYY-MM-DD" sorts correctly as text
+      });
+
+      return { groups: groups, keys: keys };
+    }
+
+    function render() {
+      taskList.innerHTML = "";
+
+      if (tasks.length === 0 && dateLists.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "No tasks yet. Add your first assignment above!";
+        taskList.appendChild(empty);
+        updateCounter();
+        updateGrandTotal();
+        ensureTicking();
+        return;
+      }
+
+      const grouped = groupTasksByDate();
+
+      grouped.keys.forEach(function (key) {
+        const groupTasks = grouped.groups[key];
+
+        const section = document.createElement("section");
+        section.className = "date-group";
+
+        const headerRow = document.createElement("div");
+        headerRow.className = "date-group-header";
+
+        const title = document.createElement("h2");
+        title.className = "date-title";
+        title.textContent = key ? formatDate(key) : "No date";
+
+        const remaining = groupTasks.filter(function (t) { return !t.done; }).length;
+        const count = document.createElement("span");
+        count.className = "date-count";
+        count.textContent = remaining + " of " + groupTasks.length + " remaining";
+
+        const right = document.createElement("div");
+        right.className = "date-right";
+
+        // Show the total tracked time and billable amount for this date.
+        // Checked-off tasks are set aside, so they don't count here.
+        const hasActiveRunning = groupTasks.some(function (t) {
+          return !t.done && !!t.runningSince;
+        });
+        const dayMs = groupTasks.reduce(function (sum, t) {
+          return sum + countedMs(t);
+        }, 0);
+        const dayTime = document.createElement("span");
+        dayTime.className = "date-total-time";
+        dayTime.setAttribute("data-date", key || "__nodate__");
+        dayTime.title = "Total tracked time for this date";
+        if (dayMs > 0 || hasActiveRunning) {
+          dayTime.textContent = "⏱ " + formatDuration(dayMs);
+        } else {
+          dayTime.style.display = "none";
+        }
+        right.appendChild(dayTime);
+
+        // Sum each task's amount at its own rate (checked-off tasks excluded).
+        const dayAmountValue = groupTasks.reduce(function (sum, t) {
+          return sum + countedAmount(t);
+        }, 0);
+        const dayAmount = document.createElement("span");
+        dayAmount.className = "date-total-amount";
+        dayAmount.setAttribute("data-date", key || "__nodate__");
+        dayAmount.title = "Billable amount for this date";
+        if (dayAmountValue > 0) {
+          dayAmount.textContent = formatMoney(dayAmountValue);
+        } else {
+          dayAmount.style.display = "none";
+        }
+        right.appendChild(dayAmount);
+
+        right.appendChild(count);
+
+        // Only real dated sections get a remove button (not the "No date" group).
+        if (key) {
+          const removeBtn = document.createElement("button");
+          removeBtn.className = "remove-list";
+          removeBtn.textContent = "Remove list";
+          removeBtn.title = "Remove this date list";
+          removeBtn.addEventListener("click", function () {
+            removeDateList(key);
+          });
+          right.appendChild(removeBtn);
+        }
+
+        headerRow.appendChild(title);
+        headerRow.appendChild(right);
+        section.appendChild(headerRow);
+
+        if (groupTasks.length === 0) {
+          const emptyNote = document.createElement("div");
+          emptyNote.className = "empty";
+          emptyNote.textContent = "No tasks for this date yet. Pick this date above and add one.";
+          section.appendChild(emptyNote);
+        } else {
+          const ul = document.createElement("ul");
+          groupTasks.forEach(function (task) {
+            ul.appendChild(buildTaskItem(task));
+          });
+          section.appendChild(ul);
+        }
+
+        taskList.appendChild(section);
+      });
+
+      updateCounter();
+      updateGrandTotal();
+      ensureTicking();
+    }
+
+    // Recomputes the visible per-day totals and the grand total in place,
+    // used when a task's rate changes or while timers tick so we don't rebuild the list.
+    function refreshTotals() {
+      const timeEls = document.querySelectorAll(".date-total-time[data-date]");
+      timeEls.forEach(function (el) {
+        const key = el.getAttribute("data-date");
+        const dateKey = key === "__nodate__" ? "" : key;
+        const dayMs = tasks.reduce(function (sum, t) {
+          const tKey = t.date || "";
+          return tKey === dateKey ? sum + countedMs(t) : sum;
+        }, 0);
+        const hasActiveRunning = tasks.some(function (t) {
+          return (t.date || "") === dateKey && !t.done && !!t.runningSince;
+        });
+        if (dayMs > 0 || hasActiveRunning) {
+          el.textContent = "⏱ " + formatDuration(dayMs);
+          el.style.display = "";
+        } else {
+          el.textContent = "";
+          el.style.display = "none";
+        }
+      });
+
+      const dayEls = document.querySelectorAll(".date-total-amount[data-date]");
+      dayEls.forEach(function (el) {
+        const key = el.getAttribute("data-date");
+        const dateKey = key === "__nodate__" ? "" : key;
+        const dayAmountValue = tasks.reduce(function (sum, t) {
+          const tKey = t.date || "";
+          return tKey === dateKey ? sum + countedAmount(t) : sum;
+        }, 0);
+        if (dayAmountValue > 0) {
+          el.textContent = formatMoney(dayAmountValue);
+          el.style.display = "";
+        } else {
+          el.textContent = "";
+          el.style.display = "none";
+        }
+      });
+      updateGrandTotal();
+    }
+
+    // Shows the total tracked time and (if a rate is set) the total amount owed.
+    function updateGrandTotal() {
+      const totalMs = tasks.reduce(function (sum, t) {
+        return sum + countedMs(t);
+      }, 0);
+
+      if (totalMs === 0) {
+        grandTotalEl.innerHTML = "";
+        return;
+      }
+
+      const totalAmount = tasks.reduce(function (sum, t) {
+        return sum + countedAmount(t);
+      }, 0);
+
+      let html = "Total time: " + formatDuration(totalMs);
+      if (totalAmount > 0) {
+        html += ' &nbsp;·&nbsp; Total: <span class="amount-value">' +
+          formatMoney(totalAmount) + "</span>";
+      }
+      grandTotalEl.innerHTML = html;
+    }
+
+    function updateCounter() {
+      const remaining = tasks.filter(function (t) { return !t.done; }).length;
+      const total = tasks.length;
+      if (total === 0) {
+        counter.textContent = "";
+      } else {
+        counter.textContent = remaining + " of " + total + " remaining";
+      }
+    }
+
+    // Wire up the controls
+    addButton.addEventListener("click", function () {
+      addTask(taskInput.value);
+      taskInput.value = "";
+      // Keep the picker on the chosen date so you can add several tasks
+      // to the same day without re-picking it each time.
+      taskInput.focus();
+    });
+
+    taskInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        addTask(taskInput.value);
+        taskInput.value = "";
+        // (Date intentionally left as-is, see note above.)
+      }
+    });
+
+    clearDoneButton.addEventListener("click", clearCompleted);
+
+    // --- Export: save all invoices and app settings to a downloadable backup file ---
+    function exportData() {
+      // Make sure the active invoice snapshot reflects all live state first.
+      persistActiveInvoice();
+
+      // Snapshot every invoice with any running timer folded into elapsed, so
+      // exported times are accurate without stopping live timers on screen.
+      const now = Date.now();
+      const invoicesForExport = invoices.map(function (inv) {
+        const fallbackRate = typeof inv.hourlyRate === "number" ? inv.hourlyRate : 0;
+        return {
+          id: inv.id,
+          createdAt: inv.createdAt || new Date().toISOString(),
+          hourlyRate: fallbackRate,
+          billingIncrement: typeof inv.billingIncrement === "number" ? inv.billingIncrement : 0,
+          businessName: typeof inv.businessName === "string" ? inv.businessName : "Acme Post Production",
+          clientName: typeof inv.clientName === "string" ? inv.clientName : "",
+          invoiceNumber: typeof inv.invoiceNumber === "string" ? inv.invoiceNumber : "",
+          dateLists: Array.isArray(inv.dateLists) ? inv.dateLists.slice() : [],
+          tasks: (Array.isArray(inv.tasks) ? inv.tasks : []).map(function (t) {
+            const elapsed = (t.elapsed || 0) + (t.runningSince ? now - t.runningSince : 0);
+            const taskRate = typeof t.rate === "number" && t.rate >= 0 ? t.rate : fallbackRate;
+            return {
+              id: t.id,
+              text: t.text,
+              done: !!t.done,
+              date: t.date || "",
+              rate: taskRate,
+              assignee: t.assignee || "",
+              elapsed: elapsed,
+              runningSince: null
+            };
+          })
+        };
+      });
+
+      const data = {
+        type: "visualTaskTracker",
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        activeInvoiceId: activeInvoiceId,
+        appTitle: appTitleText,
+        logoDataUrl: logoDataUrl || "",
+        invoices: invoicesForExport
+      };
+
+      const text = JSON.stringify(data, null, 2);
+      const blob = new Blob([text], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "billing-tracker-backup.json";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    // --- Import: load a full multi-invoice backup (v2) or legacy single-invoice file (v1) ---
+    function importData(file) {
+      const reader = new FileReader();
+
+      reader.onload = function (e) {
+        let data;
+        try {
+          data = JSON.parse(e.target.result);
+        } catch (err) {
+          window.alert("Sorry, that file isn't a valid task tracker file.");
+          return;
+        }
+
+        const isFullBackup = data && data.type === "visualTaskTracker" &&
+          Array.isArray(data.invoices) && data.invoices.length > 0;
+        const isSingleBackup = data && data.type === "visualTaskTracker" &&
+          Array.isArray(data.tasks);
+
+        if (!isFullBackup && !isSingleBackup) {
+          window.alert("That file doesn't look like a billing tracker backup.");
+          return;
+        }
+
+        if (isFullBackup) {
+          const ok = window.confirm(
+            "Importing this backup will replace all " + invoices.length +
+            " current invoice(s) with " + data.invoices.length +
+            " invoice(s) from the file. Continue?"
+          );
+          if (!ok) return;
+
+          invoices = data.invoices.map(function (inv, idx) {
+            return {
+              id: inv.id || ("inv-" + Date.now() + "-" + idx),
+              createdAt: inv.createdAt || new Date().toISOString(),
+              tasks: Array.isArray(inv.tasks) ? inv.tasks : [],
+              dateLists: Array.isArray(inv.dateLists) ? inv.dateLists : [],
+              hourlyRate: typeof inv.hourlyRate === "number" && inv.hourlyRate >= 0 ? inv.hourlyRate : 0,
+              billingIncrement: typeof inv.billingIncrement === "number" && inv.billingIncrement >= 0 ? inv.billingIncrement : 0,
+              businessName: typeof inv.businessName === "string" ? inv.businessName : "Acme Post Production",
+              clientName: typeof inv.clientName === "string" ? inv.clientName : "",
+              invoiceNumber: typeof inv.invoiceNumber === "string" ? inv.invoiceNumber : String(1001 + idx)
+            };
+          });
+
+          const hasSavedActive = invoices.some(function (i) { return i.id === data.activeInvoiceId; });
+          activeInvoiceId = hasSavedActive ? data.activeInvoiceId : invoices[0].id;
+          const active = invoices.find(function (i) { return i.id === activeInvoiceId; });
+          loadInvoiceIntoState(active);
+
+          if (typeof data.appTitle === "string" && data.appTitle.trim()) {
+            appTitleText = data.appTitle.trim();
+            localStorage.setItem(TITLE_KEY, appTitleText);
+            applyTitle();
+          }
+          if (typeof data.logoDataUrl === "string") {
+            logoDataUrl = data.logoDataUrl;
+            if (logoDataUrl) {
+              try { localStorage.setItem(LOGO_KEY, logoDataUrl); } catch (err) {}
+            } else {
+              localStorage.removeItem(LOGO_KEY);
+            }
+            applyLogo();
+          }
+
+          localStorage.setItem(INVOICES_KEY, JSON.stringify(invoices));
+          localStorage.setItem(ACTIVE_INVOICE_KEY, activeInvoiceId);
+          syncInputsToState();
+          refreshInvoiceTree();
+          render();
+          window.alert(
+            "Backup imported successfully! (" + invoices.length + " invoice" +
+            (invoices.length === 1 ? "" : "s") + " loaded)"
+          );
+          return;
+        }
+
+        // Legacy v1 single-invoice import: replace tasks/details on the active invoice.
+        if (tasks.length > 0 || dateLists.length > 0) {
+          const ok = window.confirm(
+            "Importing will replace your current invoice's tasks and lists. Continue?"
+          );
+          if (!ok) return;
+        }
+
+        tasks = data.tasks;
+        dateLists = Array.isArray(data.dateLists) ? data.dateLists : [];
+        saveTasks();
+        saveDateLists();
+
+        // Bring the hourly rate along too, if the file has one.
+        if (typeof data.hourlyRate === "number" && data.hourlyRate >= 0) {
+          hourlyRate = data.hourlyRate;
+          saveRate();
+          rateInput.value = hourlyRate > 0 ? hourlyRate : "";
+        }
+
+        // Bring the billing increment along too.
+        if (typeof data.billingIncrement === "number" && data.billingIncrement >= 0) {
+          billingIncrement = data.billingIncrement;
+          saveIncrement();
+          incrementSelect.value = String(billingIncrement);
+        }
+
+        // Bring the invoice header details along too.
+        if (typeof data.businessName === "string") {
+          businessName = data.businessName;
+          businessInput.value = businessName;
+        }
+        if (typeof data.clientName === "string") {
+          clientName = data.clientName;
+          clientInput.value = clientName;
+        }
+        if (typeof data.invoiceNumber === "string") {
+          invoiceNumber = data.invoiceNumber;
+          invoiceNumInput.value = invoiceNumber;
+        }
+
+        persistActiveInvoice();
+        refreshInvoiceTree();
+        render();
+        window.alert("Tasks imported successfully!");
+      };
+
+      reader.readAsText(file);
+    }
+
+    exportButton.addEventListener("click", exportData);
+
+    // The visible Import button just opens the hidden file picker.
+    importButton.addEventListener("click", function () {
+      importFile.click();
+    });
+
+    importFile.addEventListener("change", function () {
+      if (importFile.files && importFile.files[0]) {
+        importData(importFile.files[0]);
+      }
+      // Reset so choosing the same file again still triggers a change.
+      importFile.value = "";
+    });
+
+    // --- Hourly rate ---
+    if (hourlyRate > 0) {
+      rateInput.value = hourlyRate;
+    }
+
+    // The default rate is used for NEW tasks and as a fallback for older
+    // tasks that never had their own rate. Existing per-task rates are kept.
+    rateInput.addEventListener("input", function () {
+      const value = parseFloat(rateInput.value);
+      hourlyRate = isNaN(value) || value < 0 ? 0 : value;
+      saveRate();
+      render();
+    });
+
+    // --- Billing increment (rounding) ---
+    incrementSelect.value = String(billingIncrement);
+
+    incrementSelect.addEventListener("change", function () {
+      billingIncrement = parseInt(incrementSelect.value, 10) || 0;
+      saveIncrement();
+      render();
+    });
+
+    // --- Invoice detail fields (saved as you type) ---
+    businessInput.value = businessName;
+    clientInput.value = clientName;
+    invoiceNumInput.value = invoiceNumber;
+
+    businessInput.addEventListener("input", function () {
+      businessName = businessInput.value;
+      persistActiveInvoice();
+      refreshInvoiceTree();
+    });
+    clientInput.addEventListener("input", function () {
+      clientName = clientInput.value;
+      persistActiveInvoice();
+      refreshInvoiceTree();
+    });
+    invoiceNumInput.addEventListener("input", function () {
+      invoiceNumber = invoiceNumInput.value;
+      persistActiveInvoice();
+      refreshInvoiceTree();
+    });
+
+    // --- Printable invoice ---
+    // Escapes text so a task name can't break the invoice HTML.
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Describes how time is billed, for the invoice header.
+    function incrementLabel() {
+      if (billingIncrement <= 0) return "Exact time";
+      return "Rounded up to " + billingIncrement + "-minute increments";
+    }
+
+    function buildInvoiceHtml() {
+      const grouped = groupTasksByDate();
+      const generatedOn = new Date().toLocaleDateString(undefined, {
+        year: "numeric", month: "long", day: "numeric"
+      });
+
+      // Trimmed header values; blanks are simply left off the invoice.
+      const business = businessName.trim();
+      const client = clientName.trim();
+      const invNum = invoiceNumber.trim();
+
+      let rows = "";
+      let grandTotal = 0;
+      let hasAnyBillable = false;
+
+      grouped.keys.forEach(function (key) {
+        // Match on-screen totals: checked-off (done) tasks are set aside and excluded.
+        const groupTasks = grouped.groups[key].filter(function (t) {
+          return !t.done && taskTotalMs(t) > 0;
+        });
+        if (groupTasks.length === 0) return;
+
+        hasAnyBillable = true;
+        const dateLabel = key ? formatDate(key) : "No date";
+        rows += '<tr class="date-row"><td colspan="5">' + escapeHtml(dateLabel) + "</td></tr>";
+
+        let daySubtotal = 0;
+        groupTasks.forEach(function (t) {
+          const billed = billableMs(taskTotalMs(t));
+          const rate = rateFor(t);
+          const amount = amountFor(billed, rate);
+          daySubtotal += amount;
+
+          rows += "<tr>" +
+            "<td>" + escapeHtml(t.text) + "</td>" +
+            "<td>" + (t.assignee ? escapeHtml(t.assignee) : "&mdash;") + "</td>" +
+            '<td class="num">' + formatDuration(billed) + "</td>" +
+            '<td class="num">' + (rate > 0 ? formatMoney(rate) + "/hr" : "&mdash;") + "</td>" +
+            '<td class="num">' + (rate > 0 ? formatMoney(amount) : "&mdash;") + "</td>" +
+            "</tr>";
+        });
+
+        grandTotal += daySubtotal;
+        rows += '<tr class="subtotal-row">' +
+          '<td colspan="4" class="num">Subtotal for ' + escapeHtml(dateLabel) + "</td>" +
+          '<td class="num">' + formatMoney(daySubtotal) + "</td></tr>";
+      });
+
+      if (!hasAnyBillable) {
+        rows = '<tr><td colspan="5" style="text-align:center;color:#6b7280;padding:2rem;">' +
+          "No tracked time to invoice yet. Start a timer on a task first.</td></tr>";
+      }
+
+      return '<!DOCTYPE html><html><head><meta charset="utf-8" />' +
+        "<title>Invoice</title><style>" +
+        "body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#1f2937;" +
+        "max-width:720px;margin:2rem auto;padding:0 1.5rem;}" +
+        "h1{font-size:1.6rem;margin:0 0 0.25rem;}" +
+        ".meta{color:#6b7280;font-size:0.9rem;margin-bottom:1.5rem;}" +
+        ".meta div{margin:0.1rem 0;}" +
+        "table{width:100%;border-collapse:collapse;font-size:0.92rem;}" +
+        "th,td{padding:0.55rem 0.6rem;text-align:left;}" +
+        "th{border-bottom:2px solid #1f2937;font-size:0.8rem;text-transform:uppercase;letter-spacing:0.03em;}" +
+        "td{border-bottom:1px solid #e5e7eb;}" +
+        ".num{text-align:right;}" +
+        ".date-row td{font-weight:700;background:#f4f6fb;padding-top:0.7rem;padding-bottom:0.7rem;}" +
+        ".subtotal-row td{font-weight:600;color:#374151;border-bottom:2px solid #e5e7eb;}" +
+        ".grand td{font-size:1.15rem;font-weight:700;border-bottom:none;padding-top:1rem;}" +
+        ".grand .amt{color:#15803d;}" +
+        ".business{font-size:1.4rem;font-weight:700;margin:0 0 0.15rem;}" +
+        ".doc-title{font-size:1.1rem;color:#6b7280;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;margin:0 0 1.25rem;}" +
+        ".inv-logo{max-width:180px;max-height:90px;margin-bottom:0.75rem;display:block;}" +
+        "@media print{body{margin:0.5in;}}" +
+        "</style></head><body>" +
+        (logoDataUrl ? '<img class="inv-logo" src="' + logoDataUrl + '" alt="logo" />' : "") +
+        (business ? '<p class="business">' + escapeHtml(business) + "</p>" : "") +
+        '<p class="doc-title">Invoice</p>' +
+        '<div class="meta">' +
+        (client ? "<div>Bill to: " + escapeHtml(client) + "</div>" : "") +
+        (invNum ? "<div>Invoice #: " + escapeHtml(invNum) + "</div>" : "") +
+        "<div>Generated: " + escapeHtml(generatedOn) + "</div>" +
+        "<div>Billing: " + escapeHtml(incrementLabel()) + "</div>" +
+        "</div>" +
+        "<table><thead><tr>" +
+        "<th>Task</th><th>Who</th><th class='num'>Time</th><th class='num'>Rate</th><th class='num'>Amount</th>" +
+        "</tr></thead><tbody>" + rows +
+        (hasAnyBillable
+          ? '<tr class="grand"><td colspan="4" class="num">Total</td>' +
+            '<td class="num amt">' + formatMoney(grandTotal) + "</td></tr>"
+          : "") +
+        "</tbody></table></body></html>";
+    }
+
+    function openInvoice() {
+      const win = window.open("", "_blank");
+      if (!win) {
+        window.alert("Please allow pop-ups for this page to view the invoice.");
+        return;
+      }
+      win.document.open();
+      win.document.write(buildInvoiceHtml());
+      win.document.close();
+      // Give the new window a moment to render, then open the print dialog.
+      win.focus();
+      setTimeout(function () {
+        win.print();
+      }, 300);
+    }
+
+    invoiceButton.addEventListener("click", openInvoice);
+
+    // ===== Invoice switcher wiring =====
+
+    // Sync the on-screen input fields to whatever the active invoice holds.
+    // (render() handles the task list; this handles the header/rate fields.)
+    function syncInputsToState() {
+      rateInput.value = hourlyRate > 0 ? hourlyRate : "";
+      incrementSelect.value = String(billingIncrement);
+      businessInput.value = businessName;
+      clientInput.value = clientName;
+      invoiceNumInput.value = invoiceNumber;
+    }
+
+    // A friendly label for an invoice, e.g. "#1002 — Client name".
+    function invoiceLabel(inv) {
+      const num = inv.invoiceNumber ? "#" + inv.invoiceNumber : "(no number)";
+      const who = inv.clientName ? inv.clientName : "No client yet";
+      return num + " — " + who;
+    }
+
+    const MONTH_NAMES = ["January","February","March","April","May","June",
+      "July","August","September","October","November","December"];
+
+    // Parse an invoice's createdAt into { year, monthIndex } (local time).
+    function invoiceYearMonth(inv) {
+      const d = inv.createdAt ? new Date(inv.createdAt) : new Date();
+      return { year: d.getFullYear(), month: d.getMonth() };
+    }
+
+    // Does this invoice match the search box text? (client name or number)
+    function invoiceMatchesSearch(inv, q) {
+      if (!q) return true;
+      const hay = ((inv.clientName || "") + " #" + (inv.invoiceNumber || "")).toLowerCase();
+      return hay.indexOf(q) !== -1;
+    }
+
+    // Build the collapsible year → month → invoice tree in the sidebar.
+    function refreshInvoiceTree() {
+      const q = (invoiceSearch.value || "").trim().toLowerCase();
+      invoiceTree.innerHTML = "";
+
+      // Filter by search, then group by year and month.
+      const matching = invoices.filter(function (inv) { return invoiceMatchesSearch(inv, q); });
+
+      if (matching.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "sidebar-empty";
+        empty.textContent = q ? "No invoices match your search." : "No invoices yet.";
+        invoiceTree.appendChild(empty);
+        deleteInvoiceButton.disabled = invoices.length <= 1;
+        deleteInvoiceButton.style.opacity = invoices.length <= 1 ? "0.4" : "1";
+        return;
+      }
+
+      // years[year] = { months: { monthIndex: [invoices] } }
+      const years = {};
+      matching.forEach(function (inv) {
+        const ym = invoiceYearMonth(inv);
+        if (!years[ym.year]) years[ym.year] = {};
+        if (!years[ym.year][ym.month]) years[ym.year][ym.month] = [];
+        years[ym.year][ym.month].push(inv);
+      });
+
+      // Newest years first.
+      const yearKeys = Object.keys(years).map(Number).sort(function (a, b) { return b - a; });
+
+      yearKeys.forEach(function (year) {
+        const yearKey = String(year);
+        // When searching, force everything open so matches are visible.
+        const yearCollapsed = q ? false : !!collapsedNodes[yearKey];
+
+        const yearNode = document.createElement("div");
+        yearNode.className = "tree-node tree-year" + (yearCollapsed ? " collapsed" : "");
+
+        const yearBtn = document.createElement("button");
+        yearBtn.className = "tree-toggle";
+        yearBtn.innerHTML = '<span class="tree-arrow">▾</span> ' + year;
+        yearBtn.addEventListener("click", function () {
+          collapsedNodes[yearKey] = !collapsedNodes[yearKey];
+          refreshInvoiceTree();
+        });
+        yearNode.appendChild(yearBtn);
+
+        const yearChildren = document.createElement("div");
+        yearChildren.className = "tree-children";
+
+        // Newest months first.
+        const monthKeys = Object.keys(years[year]).map(Number).sort(function (a, b) { return b - a; });
+        monthKeys.forEach(function (month) {
+          const monthKey = yearKey + "-" + month;
+          const monthCollapsed = q ? false : !!collapsedNodes[monthKey];
+
+          const monthNode = document.createElement("div");
+          monthNode.className = "tree-node tree-month" + (monthCollapsed ? " collapsed" : "");
+
+          const monthBtn = document.createElement("button");
+          monthBtn.className = "tree-toggle";
+          const count = years[year][month].length;
+          monthBtn.innerHTML = '<span class="tree-arrow">▾</span> ' +
+            MONTH_NAMES[month] + " (" + count + ")";
+          monthBtn.addEventListener("click", function () {
+            collapsedNodes[monthKey] = !collapsedNodes[monthKey];
+            refreshInvoiceTree();
+          });
+          monthNode.appendChild(monthBtn);
+
+          const monthChildren = document.createElement("div");
+          monthChildren.className = "tree-children";
+
+          // Invoices within the month, highest number first.
+          const list = years[year][month].slice().sort(function (a, b) {
+            return (parseInt(b.invoiceNumber, 10) || 0) - (parseInt(a.invoiceNumber, 10) || 0);
+          });
+          list.forEach(function (inv) {
+            const item = document.createElement("button");
+            item.className = "invoice-item" + (inv.id === activeInvoiceId ? " active" : "");
+            const num = inv.invoiceNumber ? "#" + inv.invoiceNumber : "(no number)";
+            const who = inv.clientName ? inv.clientName : "No client yet";
+            item.innerHTML = escapeHtml(num) + '<span class="inv-client">' + escapeHtml(who) + "</span>";
+            item.addEventListener("click", function () { switchInvoice(inv.id); });
+            monthChildren.appendChild(item);
+          });
+
+          monthNode.appendChild(monthChildren);
+          yearChildren.appendChild(monthNode);
+        });
+
+        yearNode.appendChild(yearChildren);
+        invoiceTree.appendChild(yearNode);
+      });
+
+      // Only allow deleting when there's more than one invoice.
+      deleteInvoiceButton.disabled = invoices.length <= 1;
+      deleteInvoiceButton.style.opacity = invoices.length <= 1 ? "0.4" : "1";
+    }
+
+    // Switch to a different invoice: save the current one, load the new one.
+    function switchInvoice(id) {
+      if (id === activeInvoiceId) return;
+      // Stop any running timer cleanly before leaving (fold time into elapsed).
+      tasks.forEach(function (t) {
+        if (t.runningSince) {
+          t.elapsed = (t.elapsed || 0) + (Date.now() - t.runningSince);
+          t.runningSince = null;
+        }
+      });
+      persistActiveInvoice();
+
+      const inv = invoices.find(function (i) { return i.id === id; });
+      if (!inv) return;
+      activeInvoiceId = id;
+      loadInvoiceIntoState(inv);
+      localStorage.setItem(ACTIVE_INVOICE_KEY, activeInvoiceId);
+
+      syncInputsToState();
+      refreshInvoiceTree();
+      render();
+    }
+
+    // Create a brand-new invoice for another client and switch to it.
+    function newInvoice() {
+      // Save the current one first.
+      tasks.forEach(function (t) {
+        if (t.runningSince) {
+          t.elapsed = (t.elapsed || 0) + (Date.now() - t.runningSince);
+          t.runningSince = null;
+        }
+      });
+      persistActiveInvoice();
+
+      // New invoice inherits business name, rate, and rounding as sensible
+      // defaults, but gets the next number, a blank client, and no tasks.
+      const inv = makeInvoice(nextInvoiceNumber(), {
+        businessName: businessName,
+        hourlyRate: hourlyRate,
+        billingIncrement: billingIncrement
+      });
+      invoices.push(inv);
+      activeInvoiceId = inv.id;
+      loadInvoiceIntoState(inv);
+      localStorage.setItem(INVOICES_KEY, JSON.stringify(invoices));
+      localStorage.setItem(ACTIVE_INVOICE_KEY, activeInvoiceId);
+
+      syncInputsToState();
+      refreshInvoiceTree();
+      render();
+      clientInput.focus();
+    }
+
+    // Delete the current invoice (only if there's more than one).
+    function deleteCurrentInvoice() {
+      if (invoices.length <= 1) return;
+      const inv = invoices.find(function (i) { return i.id === activeInvoiceId; });
+      const label = inv ? invoiceLabel(inv) : "this invoice";
+      const ok = window.confirm(
+        "Delete invoice " + label + " and all its tasks? This can't be undone."
+      );
+      if (!ok) return;
+
+      invoices = invoices.filter(function (i) { return i.id !== activeInvoiceId; });
+      activeInvoiceId = invoices[0].id;
+      loadInvoiceIntoState(invoices[0]);
+      localStorage.setItem(INVOICES_KEY, JSON.stringify(invoices));
+      localStorage.setItem(ACTIVE_INVOICE_KEY, activeInvoiceId);
+
+      syncInputsToState();
+      refreshInvoiceTree();
+      render();
+    }
+
+    newInvoiceButton.addEventListener("click", newInvoice);
+    deleteInvoiceButton.addEventListener("click", deleteCurrentInvoice);
+    invoiceSearch.addEventListener("input", refreshInvoiceTree);
+
+    // ===== Editable app title =====
+    // Saved app-wide (it's the product's name, not per-invoice), and it also
+    // updates the browser tab title.
+    let appTitleText = localStorage.getItem(TITLE_KEY);
+    if (appTitleText === null) appTitleText = "Acme Post Production Billing Tracker";
+
+    function applyTitle() {
+      appTitle.textContent = appTitleText;
+      document.title = appTitleText;
+    }
+    applyTitle();
+
+    appTitle.addEventListener("click", function () {
+      // Don't start a second editor if one's already open.
+      if (document.getElementById("titleEditInput")) return;
+      const input = document.createElement("input");
+      input.type = "text";
+      input.id = "titleEditInput";
+      input.value = appTitleText;
+      let doneEditing = false;
+      function commit() {
+        if (doneEditing) return;
+        doneEditing = true;
+        const v = input.value.trim();
+        if (v) {
+          appTitleText = v;
+          localStorage.setItem(TITLE_KEY, appTitleText);
+        }
+        applyTitle();
+        input.replaceWith(appTitle);
+      }
+      input.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") commit();
+        else if (e.key === "Escape") { doneEditing = true; input.replaceWith(appTitle); }
+      });
+      input.addEventListener("blur", commit);
+      appTitle.replaceWith(input);
+      input.focus();
+      input.select();
+    });
+
+    // ===== Dark mode toggle =====
+    function applyTheme(theme) {
+      if (theme === "dark") {
+        document.documentElement.setAttribute("data-theme", "dark");
+        themeToggle.textContent = "☀️";
+      } else {
+        document.documentElement.removeAttribute("data-theme");
+        themeToggle.textContent = "🌙";
+      }
+    }
+    applyTheme(localStorage.getItem(THEME_KEY) || "light");
+
+    themeToggle.addEventListener("click", function () {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const next = isDark ? "light" : "dark";
+      localStorage.setItem(THEME_KEY, next);
+      applyTheme(next);
+    });
+
+    // ===== Company logo upload =====
+    let logoDataUrl = localStorage.getItem(LOGO_KEY) || "";
+
+    function applyLogo() {
+      if (logoDataUrl) {
+        logoImg.src = logoDataUrl;
+        logoImg.style.display = "block";
+        logoPlaceholder.style.display = "none";
+        logoRemove.style.display = "flex";
+      } else {
+        logoImg.removeAttribute("src");
+        logoImg.style.display = "none";
+        logoPlaceholder.style.display = "block";
+        logoRemove.style.display = "none";
+      }
+    }
+    applyLogo();
+
+    // Clicking the slot opens the file picker (unless clicking the remove X).
+    logoSlot.addEventListener("click", function (e) {
+      if (e.target === logoRemove) return;
+      logoFile.click();
+    });
+
+    logoRemove.addEventListener("click", function (e) {
+      e.stopPropagation();
+      logoDataUrl = "";
+      localStorage.removeItem(LOGO_KEY);
+      applyLogo();
+    });
+
+    logoFile.addEventListener("change", function () {
+      const file = logoFile.files && logoFile.files[0];
+      if (!file) return;
+      if (!file.type.startsWith("image/")) {
+        window.alert("Please choose an image file (PNG, JPG, GIF, etc.).");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        // Shrink the image to a sensible size so storage stays small.
+        const img = new Image();
+        img.onload = function () {
+          const maxW = 240; // plenty for a header/invoice logo
+          const scale = Math.min(1, maxW / img.width);
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          // PNG keeps transparency; good for logos.
+          try {
+            logoDataUrl = canvas.toDataURL("image/png");
+            localStorage.setItem(LOGO_KEY, logoDataUrl);
+            applyLogo();
+          } catch (err) {
+            window.alert("Sorry, that image was too large to save. Try a smaller file.");
+          }
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+      logoFile.value = ""; // allow re-picking the same file later
+    });
+
+    // ===== Collapsible invoice sidebar =====
+    // Remembered app-wide so it stays how you left it.
+    const SIDEBAR_KEY = "visualTaskTracker.sidebarCollapsed";
+    const sidebar = document.getElementById("sidebar");
+    const layoutEl = document.getElementById("layout");
+    const sidebarToggle = document.getElementById("sidebarToggle");
+
+    function applySidebar(collapsed) {
+      sidebar.classList.toggle("collapsed", collapsed);
+      layoutEl.classList.toggle("sidebar-collapsed", collapsed);
+      sidebarToggle.textContent = collapsed ? "»" : "«";
+      sidebarToggle.title = collapsed ? "Show invoice list" : "Hide invoice list";
+      sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+    }
+    applySidebar(localStorage.getItem(SIDEBAR_KEY) === "1");
+
+    sidebarToggle.addEventListener("click", function () {
+      const nowCollapsed = !sidebar.classList.contains("collapsed");
+      localStorage.setItem(SIDEBAR_KEY, nowCollapsed ? "1" : "0");
+      applySidebar(nowCollapsed);
+    });
+
+    // ===== Show everything on load =====
+    syncInputsToState();
+    refreshInvoiceTree();
+    render();
+  </script>
+</body>
+</html>
