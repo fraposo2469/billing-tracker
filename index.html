@@ -217,15 +217,19 @@
       color: var(--accent);
     }
 
-    /* Collapsed: shrink the sidebar to a slim rail with just the toggle. */
+    .sidebar-rail {
+      display: none;
+    }
+
+    /* Collapsed: shrink the sidebar to a slim rail with quick-access controls. */
     .sidebar.collapsed {
-      width: 52px;
+      width: 56px;
       padding: 1.25rem 0.5rem;
     }
 
     .sidebar.collapsed .sidebar-header {
       justify-content: center;
-      margin-bottom: 0;
+      margin-bottom: 0.75rem;
     }
 
     .sidebar.collapsed h2,
@@ -233,6 +237,56 @@
     .sidebar.collapsed #invoiceSearch,
     .sidebar.collapsed #invoiceTree {
       display: none;
+    }
+
+    .sidebar.collapsed .sidebar-rail {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .rail-new-btn {
+      width: 34px;
+      height: 34px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: white;
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease;
+    }
+
+    .rail-new-btn:hover {
+      background: var(--accent-hover);
+    }
+
+    .rail-label {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      padding: 0.4rem 0.25rem;
+      border-radius: 8px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .rail-label:hover {
+      color: var(--accent);
+      background: var(--bg);
     }
 
     /* With the sidebar tucked away, let the main area use a bit more width. */
@@ -270,8 +324,9 @@
         max-height: none;
         padding: 0.6rem 0.75rem;
       }
-      .sidebar.collapsed .sidebar-header { justify-content: space-between; }
+      .sidebar.collapsed .sidebar-header { justify-content: space-between; margin-bottom: 0; }
       .sidebar.collapsed h2 { display: block; }
+      .sidebar.collapsed .sidebar-rail { display: none; }
     }
 
     header {
@@ -1026,6 +1081,10 @@
     <button id="newInvoiceButton" title="Start a new invoice for another client">+ New invoice</button>
     <input type="text" id="invoiceSearch" placeholder="Search client or #..." autocomplete="off" />
     <div id="invoiceTree"></div>
+    <div class="sidebar-rail">
+      <button id="railNewInvoiceButton" class="rail-new-btn" title="Start a new invoice">+</button>
+      <button id="railExpandButton" class="rail-label" title="Show Invoices panel">Invoices</button>
+    </div>
   </aside>
 
   <div class="main">
@@ -2785,25 +2844,35 @@
     });
 
     // ===== Collapsible invoice sidebar =====
-    // Remembered app-wide so it stays how you left it.
-    const SIDEBAR_KEY = "visualTaskTracker.sidebarCollapsed";
+    // Always open on load so switching or adding invoices is immediately clear;
+    // users can still tuck it away during a session.
     const sidebar = document.getElementById("sidebar");
     const layoutEl = document.getElementById("layout");
     const sidebarToggle = document.getElementById("sidebarToggle");
+    const railNewInvoiceButton = document.getElementById("railNewInvoiceButton");
+    const railExpandButton = document.getElementById("railExpandButton");
 
     function applySidebar(collapsed) {
       sidebar.classList.toggle("collapsed", collapsed);
       layoutEl.classList.toggle("sidebar-collapsed", collapsed);
       sidebarToggle.textContent = collapsed ? "»" : "«";
-      sidebarToggle.title = collapsed ? "Show invoice list" : "Hide invoice list";
+      sidebarToggle.title = collapsed ? "Show Invoices panel" : "Hide Invoices panel";
       sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
     }
-    applySidebar(localStorage.getItem(SIDEBAR_KEY) === "1");
+    applySidebar(false);
 
     sidebarToggle.addEventListener("click", function () {
       const nowCollapsed = !sidebar.classList.contains("collapsed");
-      localStorage.setItem(SIDEBAR_KEY, nowCollapsed ? "1" : "0");
       applySidebar(nowCollapsed);
+    });
+
+    railExpandButton.addEventListener("click", function () {
+      applySidebar(false);
+    });
+
+    railNewInvoiceButton.addEventListener("click", function () {
+      newInvoice();
+      applySidebar(false);
     });
 
     // ===== Show everything on load =====
