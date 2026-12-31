@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Acme Post Production Billing Tracker</title>
+  <title>Your Company Name</title>
   <style>
     :root {
       --bg: #f4f6fb;
@@ -334,14 +334,40 @@
     }
 
     h1 {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
       font-size: 1.8rem;
-      margin: 0 0 0.25rem;
-      cursor: text;
-      border-radius: 6px;
+      margin: 0 -0.3rem 0.25rem;
+      padding: 0.1rem 0.3rem;
+      cursor: pointer;
+      border-radius: 8px;
+      transition: background 0.15s ease;
     }
 
     h1:hover {
       background: var(--bg);
+    }
+
+    .title-edit-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.2rem;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      border-radius: 999px;
+      padding: 0.15rem 0.5rem;
+      line-height: 1.2;
+      transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    h1:hover .title-edit-hint {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: rgba(37, 117, 252, 0.08);
     }
 
     #titleEditInput {
@@ -1099,7 +1125,10 @@
           </div>
           <input type="file" id="logoFile" accept="image/*" style="display:none" />
           <div class="brand-text">
-            <h1 id="appTitle" title="Click to edit the title">Acme Post Production Billing Tracker</h1>
+            <h1 id="appTitle" title="Click to rename your company">
+              <span id="appTitleLabel">Your Company Name</span>
+              <span class="title-edit-hint" aria-hidden="true">✎ Edit</span>
+            </h1>
             <p class="subtitle">Track work by date, time each task, and bill at custom rates.</p>
           </div>
         </div>
@@ -1110,7 +1139,7 @@
     <div class="invoice-details">
       <div class="field">
         <label for="businessInput">Your business</label>
-        <input type="text" id="businessInput" placeholder="Acme Post Production" autocomplete="off" />
+        <input type="text" id="businessInput" placeholder="Enter your company name" autocomplete="off" />
       </div>
       <div class="field">
         <label for="clientInput">Bill to (client)</label>
@@ -1226,6 +1255,7 @@
     const deleteInvoiceButton = document.getElementById("deleteInvoiceButton");
     const grandTotalEl = document.getElementById("grandTotal");
     const appTitle = document.getElementById("appTitle");
+    const appTitleLabel = document.getElementById("appTitleLabel");
     const themeToggle = document.getElementById("themeToggle");
     const logoSlot = document.getElementById("logoSlot");
     const logoImg = document.getElementById("logoImg");
@@ -1253,7 +1283,7 @@
     let dateLists = [];
     let hourlyRate = 0;
     let billingIncrement = 0;
-    let businessName = "Acme Post Production";
+    let businessName = "";
     let clientName = "";
     let invoiceNumber = "";
 
@@ -1270,7 +1300,7 @@
         dateLists: [],
         hourlyRate: typeof opts.hourlyRate === "number" ? opts.hourlyRate : 0,
         billingIncrement: typeof opts.billingIncrement === "number" ? opts.billingIncrement : 0,
-        businessName: typeof opts.businessName === "string" ? opts.businessName : "Acme Post Production",
+        businessName: typeof opts.businessName === "string" ? opts.businessName : "",
         clientName: "",
         invoiceNumber: String(number)
       };
@@ -1297,7 +1327,7 @@
       dateLists = Array.isArray(inv.dateLists) ? inv.dateLists : [];
       hourlyRate = typeof inv.hourlyRate === "number" ? inv.hourlyRate : 0;
       billingIncrement = typeof inv.billingIncrement === "number" ? inv.billingIncrement : 0;
-      businessName = typeof inv.businessName === "string" ? inv.businessName : "Acme Post Production";
+      businessName = typeof inv.businessName === "string" ? inv.businessName : "";
       clientName = typeof inv.clientName === "string" ? inv.clientName : "";
       invoiceNumber = typeof inv.invoiceNumber === "string" ? inv.invoiceNumber : "";
     }
@@ -1343,7 +1373,7 @@
         const oldRate = parseFloat(localStorage.getItem(RATE_KEY));
         const oldInc = parseInt(localStorage.getItem(INCREMENT_KEY), 10);
         let oldBiz = localStorage.getItem(BUSINESS_KEY);
-        if (oldBiz === null) oldBiz = "Acme Post Production";
+        if (oldBiz === null) oldBiz = "";
         const oldClient = localStorage.getItem(CLIENT_KEY) || "";
         const oldNum = localStorage.getItem(INVOICENUM_KEY) || "1001";
 
@@ -2146,7 +2176,7 @@
           createdAt: inv.createdAt || new Date().toISOString(),
           hourlyRate: fallbackRate,
           billingIncrement: typeof inv.billingIncrement === "number" ? inv.billingIncrement : 0,
-          businessName: typeof inv.businessName === "string" ? inv.businessName : "Acme Post Production",
+          businessName: typeof inv.businessName === "string" ? inv.businessName : "",
           clientName: typeof inv.clientName === "string" ? inv.clientName : "",
           invoiceNumber: typeof inv.invoiceNumber === "string" ? inv.invoiceNumber : "",
           dateLists: Array.isArray(inv.dateLists) ? inv.dateLists.slice() : [],
@@ -2229,7 +2259,7 @@
               dateLists: Array.isArray(inv.dateLists) ? inv.dateLists : [],
               hourlyRate: typeof inv.hourlyRate === "number" && inv.hourlyRate >= 0 ? inv.hourlyRate : 0,
               billingIncrement: typeof inv.billingIncrement === "number" && inv.billingIncrement >= 0 ? inv.billingIncrement : 0,
-              businessName: typeof inv.businessName === "string" ? inv.businessName : "Acme Post Production",
+              businessName: typeof inv.businessName === "string" ? inv.businessName : "",
               clientName: typeof inv.clientName === "string" ? inv.clientName : "",
               invoiceNumber: typeof inv.invoiceNumber === "string" ? inv.invoiceNumber : String(1001 + idx)
             };
@@ -2720,10 +2750,10 @@
     // Saved app-wide (it's the product's name, not per-invoice), and it also
     // updates the browser tab title.
     let appTitleText = localStorage.getItem(TITLE_KEY);
-    if (appTitleText === null) appTitleText = "Acme Post Production Billing Tracker";
+    if (appTitleText === null) appTitleText = "Your Company Name";
 
     function applyTitle() {
-      appTitle.textContent = appTitleText;
+      appTitleLabel.textContent = appTitleText;
       document.title = appTitleText;
     }
     applyTitle();
@@ -2734,6 +2764,7 @@
       const input = document.createElement("input");
       input.type = "text";
       input.id = "titleEditInput";
+      input.placeholder = "Your Company Name";
       input.value = appTitleText;
       let doneEditing = false;
       function commit() {
